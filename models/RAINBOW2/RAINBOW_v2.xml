@@ -1,4 +1,5 @@
 <mujoco model="RAINBOW_v2">
+  <!-- I33 retrofit for the I30 pelvis. Estimated battery 0.300 kg, adapter 0.040 kg, wiring 0.080 kg and Orange Pi assembly 0.075 kg. Collision uses the inherited simplified envelopes. -->
   <compiler angle="radian" meshdir="meshes" />
   <option timestep="0.002" integrator="implicitfast" gravity="0 0 -9.81" iterations="80" />
   <size njmax="1000" nconmax="200" />
@@ -17,7 +18,6 @@
     <texture name="grid" type="2d" builtin="checker" rgb1="0.86 0.88 0.90" rgb2="0.74 0.78 0.82" width="256" height="256" />
     <material name="floor" texture="grid" texrepeat="20 20" reflectance="0.05" />
     <mesh name="P0_I30" file="P0_I30.stl" scale=".001 .001 .001" />
-    <mesh name="B1_OrangePi5_tray" file="B1_OrangePi5_tray.stl" scale=".001 .001 .001" />
     <mesh name="L1_frame" file="L1_frame.stl" scale=".001 .001 .001" />
     <mesh name="L2_frame" file="L2_frame.stl" scale=".001 .001 .001" />
     <mesh name="L3_frame" file="L3_frame.stl" scale=".001 .001 .001" />
@@ -31,6 +31,9 @@
     <mesh name="R4_frame" file="R4_frame.stl" scale=".001 .001 .001" />
     <mesh name="R5_frame" file="R5_frame.stl" scale=".001 .001 .001" />
     <mesh name="R6_integrated_frame" file="R6_integrated_frame.stl" scale=".001 .001 .001" />
+    <mesh name="B1_OrangePi5_M3" file="B1_OrangePi5_M3.stl" scale=".001 .001 .001" />
+    <mesh name="D1_driver_tray" file="D1_driver_tray.stl" scale=".001 .001 .001" />
+    <mesh name="T1_battery_tray" file="T1_battery_tray.stl" scale=".001 .001 .001" />
   </asset>
   <worldbody>
     <light pos="1 -2 3" dir="-1 2 -3" diffuse="0.8 0.8 0.8" />
@@ -38,24 +41,23 @@
     <geom name="floor" type="plane" size="6 6 .1" material="floor" contype="1" conaffinity="0" />
     <body name="pelvis" pos="0 0 0.409">
       <freejoint name="root" />
-      <site name="imu" pos="-0.006 0 0.105" size=".004" rgba="1 0 0 1" />
-      <inertial mass="1.00850242" pos="-0.0259516934 -1.86005968e-07 0.0872105307" fullinertia="0.00319939468 0.002827007 0.00279337857 3.59509087e-08 -0.000633027434 -3.63392335e-09" />
+      <site name="imu" pos="0 0 .079" size=".004" rgba="1 0 0 1" />
+      <inertial mass="1.118680018" pos="-0.06130291365 -1.676520412e-07 0.06687319494" fullinertia="0.0023980406 0.00359960632 0.004755302077 4.257762416e-08 -0.0003072467406 1.806857147e-10" />
       <geom class="vis" name="P0_I30" mesh="P0_I30" rgba="0.13 0.42 0.50 1" />
-      <geom class="vis" name="B1_OrangePi5_tray" mesh="B1_OrangePi5_tray" rgba="0.25 0.48 0.51 1" />
       <geom class="vis" name="N1_front_nameplate" mesh="N1_front_nameplate" rgba="0.87 0.64 0.18 1" />
       <geom class="vis" name="motor_L1" pos="-0.03750000001 0.055 0.04574999999" quat="0.707106781 0 -0.707106781 0" rgba="0.17 0.19 0.22 1" type="box" size=".01785 .01236 .02261" />
       <geom class="vis" name="motor_R1" pos="-0.03750000001 -0.055 0.04574999999" quat="0.707106781 0 -0.707106781 0" rgba="0.17 0.19 0.22 1" type="box" size=".01785 .01236 .02261" />
       <body name="left_hip_yaw" pos="-0.05 0.055 0.043">
         <joint name="left_hip_yaw" axis="0 0 1" range="-0.261799 0.261799" />
-        <inertial mass="0.142785023" pos="0.0465654783 -0.0114176974 -0.0313601441" fullinertia="0.000200479579 0.000221379612 6.44271107e-05 9.50752627e-06 4.7996435e-05 -3.28891915e-05" />
+        <inertial mass="0.1463550339" pos="0.01117148662 2.853809052e-07 -0.03195725707" fullinertia="0.0001845918236 0.0002257568173 7.029993295e-05 -1.920509572e-09 -5.213412297e-05 -4.637165653e-09" />
         <geom class="vis" name="L1_frame" mesh="L1_frame" rgba="0.16 0.50 0.72 1" />
-        <geom class="vis" name="motor_L2" pos="0.05275 -0.016 -0.0555" quat="1 0 0 0" rgba="0.17 0.19 0.22 1" type="box" size=".01785 .01236 .02261" />
-        <body name="left_hip_roll" pos="0.05 -0.016 -0.043">
+        <geom class="vis" name="motor_L2" pos="0.00275 0 -0.0555" quat="1 0 0 0" rgba="0.17 0.19 0.22 1" type="box" size=".01785 .01236 .02261" />
+        <body name="left_hip_roll" pos="0 0 -0.043">
           <joint name="left_hip_roll" axis="1 0 0" range="-0.523599 0.523599" />
-          <inertial mass="0.142721642" pos="0.00535526783 0.0247238606 -0.0690003442" fullinertia="0.000168890257 0.000141005416 8.29196505e-05 1.89163678e-05 -3.44025424e-05 5.01581206e-05" />
+          <inertial mass="0.1399392929" pos="0.005442168142 0.001804791544 -0.0693181537" fullinertia="0.0001345834022 0.0001394918294 4.912186907e-05 1.376867911e-06 -3.448932818e-05 3.061401019e-06" />
           <geom class="vis" name="L2_frame" mesh="L2_frame" rgba="0.16 0.50 0.72 1" />
-          <geom class="vis" name="motor_L3" pos="1.450999043e-12 0.03475 -0.0875" quat="0.707106781 0 0 0.707106781" rgba="0.17 0.19 0.22 1" type="box" size=".01785 .01236 .02261" />
-          <body name="left_hip_pitch" pos="0 0.032 -0.075">
+          <geom class="vis" name="motor_L3" pos="1.450999043e-12 0.00275 -0.0875" quat="0.707106781 0 0 0.707106781" rgba="0.17 0.19 0.22 1" type="box" size=".01785 .01236 .02261" />
+          <body name="left_hip_pitch" pos="0 0 -0.075">
             <joint name="left_hip_pitch" axis="0 1 0" range="-0.785398 0.785398" />
             <inertial mass="0.149139427" pos="-2.80052894e-07 0.00679243997 -0.0860651887" fullinertia="0.000239915463 0.000223124823 4.90831985e-05 2.10340881e-09 4.51637276e-09 -4.19726068e-05" />
             <geom class="vis" name="L3_frame" mesh="L3_frame" rgba="0.16 0.50 0.72 1" />
@@ -88,15 +90,15 @@
       </body>
       <body name="right_hip_yaw" pos="-0.05 -0.055 0.043">
         <joint name="right_hip_yaw" axis="0 0 1" range="-0.261799 0.261799" />
-        <inertial mass="0.142917084" pos="0.0465545904 0.0114125705 -0.0313330282" fullinertia="0.000200784785 0.00022170641 6.45168208e-05 -9.52611052e-06 4.80676825e-05 3.2933634e-05" />
+        <inertial mass="0.1463311691" pos="0.01117026649 2.854274454e-07 -0.03196165329" fullinertia="0.0001845443128 0.00022569734 7.028065999e-05 -1.92056052e-09 -5.211871365e-05 -4.637349256e-09" />
         <geom class="vis" name="R1_frame" mesh="R1_frame" rgba="0.90 0.47 0.17 1" />
-        <geom class="vis" name="motor_R2" pos="0.05275 0.016 -0.0555" quat="1 0 0 0" rgba="0.17 0.19 0.22 1" type="box" size=".01785 .01236 .02261" />
-        <body name="right_hip_roll" pos="0.05 0.016 -0.043">
+        <geom class="vis" name="motor_R2" pos="0.00275 0 -0.0555" quat="1 0 0 0" rgba="0.17 0.19 0.22 1" type="box" size=".01785 .01236 .02261" />
+        <body name="right_hip_roll" pos="0 0 -0.043">
           <joint name="right_hip_roll" axis="1 0 0" range="-0.523599 0.523599" />
-          <inertial mass="0.142721325" pos="0.00535583708 -0.0247238983 -0.0690003924" fullinertia="0.000168889689 0.000141004013 8.29184841e-05 -1.89109159e-05 -3.44120955e-05 -5.01579436e-05" />
+          <inertial mass="0.139938694" pos="0.005442732108 -0.001804812714 -0.06931824938" fullinertia="0.0001345825001 0.0001394899193 4.912064775e-05 -1.372246371e-06 -3.449876664e-05 -3.061412066e-06" />
           <geom class="vis" name="R2_frame" mesh="R2_frame" rgba="0.90 0.47 0.17 1" />
-          <geom class="vis" name="motor_R3" pos="1.450999043e-12 -0.03475 -0.0875" quat="0.707106781 0 0 -0.707106781" rgba="0.17 0.19 0.22 1" type="box" size=".01785 .01236 .02261" />
-          <body name="right_hip_pitch" pos="0 -0.032 -0.075">
+          <geom class="vis" name="motor_R3" pos="1.450999043e-12 -0.00275 -0.0875" quat="0.707106781 0 0 -0.707106781" rgba="0.17 0.19 0.22 1" type="box" size=".01785 .01236 .02261" />
+          <body name="right_hip_pitch" pos="0 0 -0.075">
             <joint name="right_hip_pitch" axis="0 1 0" range="-0.785398 0.785398" />
             <inertial mass="0.149047935" pos="2.80224805e-07 -0.00679132101 -0.0860832176" fullinertia="0.000239688571 0.000222912292 4.90376844e-05 2.10345554e-09 -4.51712577e-09 4.19199585e-05" />
             <geom class="vis" name="R3_frame" mesh="R3_frame" rgba="0.90 0.47 0.17 1" />
@@ -127,6 +129,9 @@
           </body>
         </body>
       </body>
+      <geom name="B1_OrangePi5_M3" mesh="B1_OrangePi5_M3" class="vis" rgba=".17 .51 .43 1" />
+      <geom name="D1_driver_tray" mesh="D1_driver_tray" class="vis" rgba=".89 .61 .19 1" />
+      <geom name="T1_battery_tray" mesh="T1_battery_tray" class="vis" rgba=".89 .39 .12 1" />
     </body>
   </worldbody>
   <actuator>
