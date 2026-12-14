@@ -1,18 +1,45 @@
 #!/usr/bin/env python3
-"""Launch MJLab's RSL-RL PPO runner for THUBO rough-terrain velocity tracking."""
+"""Launch MJLab's RSL-RL PPO runner for THUBO tasks."""
 
 from dataclasses import replace
 from pathlib import Path
 import os
+import re
+import shutil
 import sys
+from tempfile import TemporaryDirectory
 
 ROOT = Path(__file__).resolve().parents[1]
 MAX_ITERATIONS = 4000
 sys.path.insert(0, str(ROOT))
 
 import src.tasks  # noqa: F401  # registers ManagerBased tasks
+from dme_thubo.robot import MJCF_PATH, MODEL_NAME
 from mjlab.scripts.train import launch_training
 from mjlab.scripts.train import TrainConfig
+
+
+def train(task_id: str, cfg: TrainConfig) -> None:
+    checkpoint = os.environ.get("DME_THUBO_RESUME")
+    if not checkpoint:
+        launch_training(task_id, cfg)
+        return
+
+    source = Path(checkpoint).expanduser().resolve(strict=True)
+    if not source.is_file() or source.suffix != ".pt":
+        raise ValueError(f"Expected a local .pt checkpoint: {source}")
+    # MJLab resolves resume paths as <experiment>/<run>/<file>. Stage a copy
+    # so the repository's flat checkpoint layout and original run stay intact.
+    experiment = Path(cfg.log_root) / cfg.agent.experiment_name
+    experiment.mkdir(parents=True, exist_ok=True)
+    with TemporaryDirectory(dir=experiment, prefix=".resume_") as temp:
+        run = Path(temp)
+        shutil.copyfile(source, run / source.name)
+        cfg.agent.resume = True
+        cfg.agent.load_run = re.escape(run.name) + "$"
+        cfg.agent.load_checkpoint = re.escape(source.name) + "$"
+        print(f"[INFO] Resuming from {source}", flush=True)
+        launch_training(task_id, cfg)
 
 
 if __name__ == "__main__":
@@ -36,4 +63,7 @@ if __name__ == "__main__":
         cfg.agent.run_name = os.environ["DME_THUBO_RUN_NAME"]
     if "DME_THUBO_LOG_ROOT" in os.environ:
         cfg = replace(cfg, log_root=os.environ["DME_THUBO_LOG_ROOT"])
-    launch_training(task_id, cfg)
+    if MODEL_NAME == "i35" and not cfg.agent.run_name:
+        cfg.agent.run_name = "i35"
+    print(f"[INFO] THUBO model: {MJCF_PATH}", flush=True)
+    train(task_id, cfg)

@@ -28,6 +28,12 @@ def validate(model_path: Path, actuator_path: Path) -> dict:
         "free_base": model.nq == 7 + len(JOINTS),
         "joint_count": sum(name in joint_names for name in JOINTS) == 12,
         "actuator_count": model.nu == 12,
+        "policy_joint_order": tuple(joint_names[1:]) == JOINTS,
+        "actuator_joint_order": tuple(model.actuator_trnid[:, 0]) == tuple(range(1, 13)),
+        "sole_contacts": all(
+            mujoco.mj_name2id(model, mujoco.mjtObj.mjOBJ_GEOM, f"{side}_sole_collision") >= 0
+            for side in ("left", "right")
+        ),
         "root_height_range": 0.30 <= root_height <= 0.50,
         "positive_mass": float(model.body_mass.sum()) > 0.0,
         "mass_range_kg": 2.0 <= float(model.body_mass.sum()) <= 4.0,

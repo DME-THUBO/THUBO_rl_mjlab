@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import argparse
 from pathlib import Path
+import sys
 
 import mujoco
 import numpy as np
@@ -13,7 +14,8 @@ import viser
 import mjviser
 
 ROOT = Path(__file__).resolve().parents[1]
-MODEL_PATH = ROOT / "mjcf" / "THUBO.xml"
+sys.path.insert(0, str(ROOT))
+from dme_thubo.robot import MJCF_PATH as MODEL_PATH
 
 COLLISION_RGBA = (1.0, 0.25, 0.1, 0.55)  # collision geoms: red
 VISUAL_RGBA = (0.55, 0.65, 0.75, 0.30)  # visual meshes: faint blue
@@ -66,7 +68,8 @@ def main() -> None:
     model = mujoco.MjModel.from_xml_path(str(MODEL_PATH))
     paint_geoms(model)
     data = mujoco.MjData(model)
-    mujoco.mj_resetDataKeyframe(model, data, 0)
+    if model.nkey:
+        mujoco.mj_resetDataKeyframe(model, data, 0)
     mujoco.mj_forward(model, data)
 
     step_fn = make_step_fn(model, data.qpos.copy()) if args.step else mujoco.mj_forward
