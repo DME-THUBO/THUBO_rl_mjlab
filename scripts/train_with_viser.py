@@ -13,7 +13,7 @@ import sys
 import time
 
 ROOT = Path(__file__).resolve().parents[1]
-PYTHON = ROOT / ".venv" / "bin" / "python"
+PYTHON = Path(sys.executable)
 MAX_ITERATIONS = 4000
 
 
@@ -49,7 +49,8 @@ def main() -> None:
     if not PYTHON.is_file():
         raise FileNotFoundError(f"Project Python environment not found: {PYTHON}")
 
-    run_name = f"thubo_hotload_{datetime.now():%Y%m%d_%H%M%S}"
+    model = os.environ.get("DME_THUBO_MODEL", "i35").lower()
+    run_name = f"thubo_hotload_{model}_{datetime.now():%Y%m%d_%H%M%S}"
     log_root = args.log_root.resolve()
     env = os.environ.copy()
     env.update(
@@ -94,13 +95,11 @@ def main() -> None:
                     str(args.viser_port),
                     "--device",
                     "cpu" if args.device == "cuda" else args.device,
-                    # Show a mixed getup demo: envs 0-1 stand, envs 2-3 start fallen.
                     "--num-envs",
                     "4",
-                    "--fallen-env-ids",
-                    "2",
-                    "3",
                 ]
+                if args.task.startswith("HoST-GetUp"):
+                    viewer_cmd.extend(["--fallen-env-ids", "2", "3"])
                 viewer_env = env.copy()
                 if args.device == "cuda":
                     viewer_env["CUDA_VISIBLE_DEVICES"] = ""
