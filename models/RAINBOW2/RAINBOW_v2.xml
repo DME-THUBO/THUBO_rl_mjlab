@@ -1,5 +1,5 @@
 <mujoco model="RAINBOW_v2">
-  <!-- I33 retrofit for the I30 pelvis. Estimated battery 0.300 kg, adapter 0.040 kg, wiring 0.080 kg and Orange Pi assembly 0.075 kg. Collision uses the inherited simplified envelopes. -->
+  <!-- I33 with I35 L1/R1 visual meshes on the I30 pelvis. Mass and inertia remain I33 estimates. Estimated battery 0.300 kg, adapter 0.040 kg, wiring 0.080 kg and Orange Pi assembly 0.075 kg. Collision uses the inherited simplified envelopes. -->
   <compiler angle="radian" meshdir="meshes" />
   <option timestep="0.002" integrator="implicitfast" gravity="0 0 -9.81" iterations="80" />
   <size njmax="1000" nconmax="200" />
