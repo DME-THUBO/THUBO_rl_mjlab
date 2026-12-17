@@ -66,10 +66,10 @@ Use the Viser training entry point when a browser viewer is needed:
 
 ```bash
 .venv/bin/python scripts/train_with_viser.py logikTHubo-Flat-Velocity \
-  --num-envs 2048 --iterations 4000 --viser-port 8080
+  --num-envs 2048 --iterations 4000 --save-interval 20 --viser-port 8080
 ```
 
-Open `http://localhost:8080` after the viewer starts. Training runs in simulation;
+Open `http://127.0.0.1:8080` after the viewer starts. Viser runs the latest saved checkpoint in a separate simulation and refreshes it as training saves new checkpoints. Add `--resume path/to/model.pt` to continue a run, and use `--iterations` to specify the number of additional iterations. Training runs in simulation;
 hardware drivers, deployment and sim-to-real validation are outside this milestone.
 See [`AGENTS.md`](AGENTS.md) and [`AAAMigration/TODO.md`](AAAMigration/TODO.md) for
 repository constraints and deferred work.

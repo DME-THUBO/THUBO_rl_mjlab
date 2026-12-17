@@ -13,7 +13,12 @@ import sys
 import time
 
 ROOT = Path(__file__).resolve().parents[1]
-PYTHON = ROOT / ".venv" / "bin" / "python"
+sys.path.insert(0, str(ROOT))
+
+import src.tasks  # noqa: F401  # registers project tasks
+from mjlab.tasks.registry import load_rl_cfg
+
+PYTHON = sys.executable
 MAX_ITERATIONS = 4000
 
 
@@ -36,22 +41,27 @@ def wait_for_checkpoint(run_dir: Path, training: subprocess.Popen, timeout: floa
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("task", nargs="?", default="THUBO-Flat-Velocity")
+    parser.add_argument("task", nargs="?", default="logikTHubo-Flat-Velocity")
     parser.add_argument("--num-envs", type=int, default=2048)
     parser.add_argument("--iterations", type=int, default=MAX_ITERATIONS)
     parser.add_argument("--save-interval", type=int, default=100)
     parser.add_argument("--viser-port", type=int, default=8080)
     parser.add_argument("--device", choices=("cpu", "cuda"), default="cuda")
     parser.add_argument("--log-root", type=Path, default=ROOT / "logs" / "rsl_rl")
+    parser.add_argument("--resume", type=Path, help="Continue from a checkpoint in this experiment")
     args = parser.parse_args()
     if args.iterations > MAX_ITERATIONS:
         parser.error(f"--iterations cannot exceed {MAX_ITERATIONS}")
-    if not PYTHON.is_file():
-        raise FileNotFoundError(f"Project Python environment not found: {PYTHON}")
 
     run_name = f"thubo_hotload_{datetime.now():%Y%m%d_%H%M%S}"
     log_root = args.log_root.resolve()
+    run_root = log_root / load_rl_cfg(args.task).experiment_name
     env = os.environ.copy()
+    if args.resume:
+        checkpoint = args.resume.resolve()
+        if not checkpoint.is_file() or checkpoint.parent.parent != run_root:
+            parser.error(f"--resume must point to a checkpoint under {run_root}")
+        env["DME_THUBO_RESUME_CHECKPOINT"] = str(checkpoint)
     env.update(
         DME_THUBO_NUM_ENVS=str(args.num_envs),
         DME_THUBO_MAX_ITERATIONS=str(args.iterations),
@@ -64,7 +74,6 @@ def main() -> None:
     train_cmd = [str(PYTHON), str(ROOT / "scripts" / "train.py"), args.task]
     training = subprocess.Popen(train_cmd, cwd=ROOT, env=env)
     viewer: subprocess.Popen | None = None
-    run_root = log_root / "dme_thubo_rough_velocity"
     run_dir = None
     print(f"[INFO] Training PID: {training.pid}", flush=True)
     print(
@@ -94,12 +103,10 @@ def main() -> None:
                     str(args.viser_port),
                     "--device",
                     "cpu" if args.device == "cuda" else args.device,
-                    # Show a mixed getup demo: envs 0-1 stand, envs 2-3 start fallen.
+                    "--host",
+                    "127.0.0.1",
                     "--num-envs",
-                    "4",
-                    "--fallen-env-ids",
-                    "2",
-                    "3",
+                    "1",
                 ]
                 viewer_env = env.copy()
                 if args.device == "cuda":

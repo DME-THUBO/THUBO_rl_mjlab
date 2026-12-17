@@ -4,6 +4,7 @@
 from dataclasses import replace
 from pathlib import Path
 import os
+import re
 import sys
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -36,4 +37,12 @@ if __name__ == "__main__":
         cfg.agent.run_name = os.environ["DME_THUBO_RUN_NAME"]
     if "DME_THUBO_LOG_ROOT" in os.environ:
         cfg = replace(cfg, log_root=os.environ["DME_THUBO_LOG_ROOT"])
+    if "DME_THUBO_RESUME_CHECKPOINT" in os.environ:
+        checkpoint = Path(os.environ["DME_THUBO_RESUME_CHECKPOINT"]).resolve()
+        run_root = Path(cfg.log_root).resolve() / cfg.agent.experiment_name
+        if not checkpoint.is_file() or checkpoint.parent.parent != run_root:
+            raise ValueError(f"Resume checkpoint must be in an existing run under {run_root}: {checkpoint}")
+        cfg.agent.resume = True
+        cfg.agent.load_run = re.escape(checkpoint.parent.name)
+        cfg.agent.load_checkpoint = re.escape(checkpoint.name)
     launch_training(task_id, cfg)
