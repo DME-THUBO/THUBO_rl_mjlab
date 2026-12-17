@@ -1,5 +1,6 @@
 """Velocity-tracking tasks staged after the standing task."""
 
+from dataclasses import replace
 from math import pi
 
 from mjlab.envs import mdp
@@ -15,7 +16,7 @@ from dme_thubo.env_cfg import dme_thubo_standing_env_cfg
 from dme_thubo import mdp as task_mdp
 from dme_thubo.rl_cfg import dme_thubo_ppo_runner_cfg
 
-THUBO_FLAT_VELOCITY = "THUBO-Flat-Velocity"
+THUBO_FLAT_VELOCITY = "logikTHubo-Flat-Velocity"
 THUBO_ROUGH_VELOCITY = "THUBO-Rough-Velocity"
 
 
@@ -120,7 +121,7 @@ register_mjlab_task(
     task_id=THUBO_FLAT_VELOCITY,
     env_cfg=thubo_velocity_env_cfg(terrain="flat"),
     play_env_cfg=thubo_velocity_env_cfg(play=True, terrain="flat"),
-    rl_cfg=dme_thubo_ppo_runner_cfg(),
+    rl_cfg=replace(dme_thubo_ppo_runner_cfg(), experiment_name="logikthubo_i35_flat_velocity"),
 )
 
 # THUBO-Rough-Velocity registration disabled: the current rough-terrain setup

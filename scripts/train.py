@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Launch MJLab's RSL-RL PPO runner for THUBO rough-terrain velocity tracking."""
+"""Launch MJLab's RSL-RL PPO runner for logikTHubo I35."""
 
 from dataclasses import replace
 from pathlib import Path
@@ -16,7 +16,7 @@ from mjlab.scripts.train import TrainConfig
 
 
 if __name__ == "__main__":
-    task_id = os.environ.get("DME_THUBO_TASK", "THUBO-Flat-Velocity")
+    task_id = os.environ.get("DME_THUBO_TASK", "logikTHubo-Flat-Velocity")
     if len(sys.argv) > 1 and not sys.argv[1].startswith("-"):
         task_id = sys.argv[1]
     cfg = TrainConfig.from_task(task_id)

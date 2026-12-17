@@ -1,12 +1,16 @@
 """MJLab manager-based PPO environment for standing and balance."""
 
+from copy import deepcopy
+from dataclasses import dataclass
 from typing import Literal
+
+import torch
 
 from mjlab.envs import ManagerBasedRlEnvCfg
 from mjlab.envs import mdp
 from mjlab.envs.mdp.actions import JointPositionActionCfg
-from mjlab.managers.event_manager import EventTermCfg
 from mjlab.managers.curriculum_manager import CurriculumTermCfg
+from mjlab.managers.event_manager import EventTermCfg
 from mjlab.managers.observation_manager import ObservationGroupCfg, ObservationTermCfg
 from mjlab.managers.reward_manager import RewardTermCfg
 from mjlab.managers.scene_entity_config import SceneEntityCfg
@@ -16,9 +20,23 @@ from mjlab.sim import MujocoCfg, SimulationCfg
 from mjlab.terrains import TerrainEntityCfg
 from mjlab.terrains.config import ALL_TERRAIN_PRESETS
 from mjlab.terrains.terrain_generator import TerrainGeneratorCfg
+from mjlab.utils.noise.noise_cfg import NoiseCfg
 
 from . import mdp as task_mdp
 from .robot import JOINT_NAMES, get_robot_cfg
+
+
+@dataclass(kw_only=True)
+class SensorNoiseCfg(NoiseCfg):
+    """Uniform relative reading error with a floor for stationary sensors."""
+
+    relative_amplitude: float = 0.40
+    reference_floor: float
+
+    def apply(self, data: torch.Tensor) -> torch.Tensor:
+        amplitude = data.abs().clamp_min(self.reference_floor) * self.relative_amplitude
+        return data + amplitude * (2.0 * torch.rand_like(data) - 1.0)
+
 
 def dme_thubo_standing_env_cfg(
     *, play: bool = False, terrain: Literal["flat", "rough"] = "flat"
@@ -46,16 +64,26 @@ def dme_thubo_standing_env_cfg(
     else:
         raise ValueError(f"Unknown THUBO terrain: {terrain}")
 
-    actor_terms = {
+    sensor_terms = {
         "joint_pos": ObservationTermCfg(func=mdp.joint_pos_rel, params={"asset_cfg": robot}),
         "joint_vel": ObservationTermCfg(func=mdp.joint_vel_rel, params={"asset_cfg": robot}),
         "base_ang_vel": ObservationTermCfg(func=mdp.base_ang_vel, params={"asset_cfg": robot}),
         "projected_gravity": ObservationTermCfg(func=mdp.projected_gravity, params={"asset_cfg": robot}),
         "last_action": ObservationTermCfg(func=mdp.last_action),
     }
+    actor_terms = deepcopy(sensor_terms)
+    if not play:
+        # Floors in rad, rad/s, rad/s and normalized gravity units, respectively.
+        for name, floor in (
+            ("joint_pos", 0.025),
+            ("joint_vel", 0.10),
+            ("base_ang_vel", 0.15),
+            ("projected_gravity", 0.10),
+        ):
+            actor_terms[name].noise = SensorNoiseCfg(reference_floor=floor)
     observations = {
-        "actor": ObservationGroupCfg(terms=actor_terms, enable_corruption=True),
-        "critic": ObservationGroupCfg(terms=actor_terms, enable_corruption=False),
+        "actor": ObservationGroupCfg(terms=actor_terms, enable_corruption=not play),
+        "critic": ObservationGroupCfg(terms=sensor_terms, enable_corruption=False),
     }
     actions = {
         "joint_pos": JointPositionActionCfg(
@@ -66,7 +94,11 @@ def dme_thubo_standing_env_cfg(
     rewards = {
         "alive": RewardTermCfg(func=mdp.is_alive, weight=1.0),
         "upright": RewardTermCfg(func=task_mdp.upright_reward, weight=2.0),
-        "root_height": RewardTermCfg(func=task_mdp.root_height_reward, weight=2.0),
+        "root_height": RewardTermCfg(
+            func=task_mdp.root_height_reward,
+            weight=2.0,
+            params={"target": robot_cfg.init_state.pos[2]},
+        ),
         "posture": RewardTermCfg(func=task_mdp.joint_position_penalty, weight=-0.05),
         "joint_velocity": RewardTermCfg(func=mdp.joint_vel_l2, weight=-0.002, params={"asset_cfg": robot}),
         "action_rate": RewardTermCfg(func=mdp.action_rate_l2, weight=-0.01),

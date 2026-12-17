@@ -40,24 +40,32 @@ def get_robot_cfg() -> EntityCfg:
     """Return a fresh floating-base 12-DoF robot configuration."""
     actuator = BuiltinPositionActuatorCfg(
         target_names_expr=(r"^(left|right)_(hip_yaw|hip_roll|hip_pitch|knee_pitch|ankle_pitch|ankle_roll)$",),
-        stiffness=35.0,
-        damping=1.3464038511725651,
-        effort_limit=8.716130441407099,
-        armature=0.03999977737144798,
-        frictionloss=0.19999504581400715,
+        # Use the deployment preview's nominal position-servo gains and torque cap.
+        stiffness=60.0,
+        damping=1.68,
+        effort_limit=2.45,
+        armature=0.002,
+        frictionloss=0.0,
     )
     return EntityCfg(
         spec_fn=get_spec,
         init_state=EntityCfg.InitialStateCfg(
-            pos=(0.01525174942573398, -0.005965198239808444, 0.39),
+            # I35 135 mm deployment standing reference, in MJCF joint order.
+            pos=(0.05364072, -0.00000556, 0.392),
             rot=(1.0, 0.0, 0.0, 0.0),
             joint_pos={
-                "left_hip_yaw": 0.0, "left_hip_roll": 0.01800413,
-                "left_hip_pitch": -0.34048056, "left_knee_pitch": 0.84851125,
-                "left_ankle_pitch": -0.50803069, "left_ankle_roll": -0.01800413,
-                "right_hip_yaw": 0.0, "right_hip_roll": 0.01803552,
-                "right_hip_pitch": -0.35369690, "right_knee_pitch": 0.87600948,
-                "right_ankle_pitch": -0.52231259, "right_ankle_roll": -0.01803552,
+                "left_hip_yaw": 0.0,
+                "left_hip_roll": 0.03753660,
+                "left_hip_pitch": -0.39205173,
+                "left_knee_pitch": 0.82383649,
+                "left_ankle_pitch": -0.43178477,
+                "left_ankle_roll": -0.03753660,
+                "right_hip_yaw": 0.0,
+                "right_hip_roll": -0.03750324,
+                "right_hip_pitch": -0.39205689,
+                "right_knee_pitch": 0.82384691,
+                "right_ankle_pitch": -0.43179002,
+                "right_ankle_roll": 0.03750324,
             },
             joint_vel={".*": 0.0},
         ),
