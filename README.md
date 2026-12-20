@@ -9,6 +9,10 @@ as a uniform 108 × 20 × 50 mm box at the existing visual position. The
 3S battery keeps its original 0.300 kg mass.
 The reset pose comes from the deployment's nominal 135 mm standing reference.
 
+For the optional protected, fixed-speed residual controller, see
+[logikTHubo-Flat-Velocity-hzw](src/tasks/velocity/hzw/README.md).
+Its 49-input policy has a separate checkpoint directory.
+
 ## Setup
 
 ```bash

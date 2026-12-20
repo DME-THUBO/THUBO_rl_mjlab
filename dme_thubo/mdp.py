@@ -25,16 +25,18 @@ def terrain_curriculum(env, env_ids):
     return levels.float().mean()
 
 
-def _gait_phase(env, period: float) -> torch.Tensor:
+def _gait_phase(env, period: float, stagger: bool = True) -> torch.Tensor:
+    elapsed = env.episode_length_buf.to(torch.float32) * env.step_dt
+    if not stagger:
+        return torch.remainder(elapsed / period, 1.0)
     env_index = torch.arange(env.num_envs, device=env.device, dtype=torch.float32)
     env_offset = torch.remainder(env_index * 0.61803398875, 1.0)
-    elapsed = env.episode_length_buf.to(torch.float32) * env.step_dt
     return torch.remainder(elapsed / period + env_offset, 1.0)
 
 
-def gait_phase_observation(env, period: float = 0.8) -> torch.Tensor:
+def gait_phase_observation(env, period: float = 0.8, stagger: bool = True) -> torch.Tensor:
     """Encode the left-foot gait phase; the right foot is half a cycle later."""
-    phase = _gait_phase(env, period) * (2.0 * torch.pi)
+    phase = _gait_phase(env, period, stagger) * (2.0 * torch.pi)
     return torch.stack((torch.sin(phase), torch.cos(phase)), dim=-1)
 
 
@@ -103,6 +105,7 @@ def feet_clearance_swing_reward(
     sole_half_thickness: float = 0.001,
     min_swing_height: float = 0.04,
     contact_penalty: float = 1.0,
+    stagger: bool = True,
 ):
     """Track a sinusoidal sole-clearance target during each foot's swing phase.
 
@@ -122,7 +125,7 @@ def feet_clearance_swing_reward(
         asset.data.geom_pos_w[:, asset_cfg.geom_ids, 2] - sole_half_thickness,
         min=0.0,
     )
-    phase = _gait_phase(env, period)
+    phase = _gait_phase(env, period, stagger)
     foot_phase = torch.stack((phase, torch.remainder(phase + 0.5, 1.0)), dim=1)
     in_swing = foot_phase < swing_ratio
     swing_progress = torch.clamp(foot_phase / swing_ratio, min=0.0, max=1.0)
