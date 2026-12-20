@@ -9,5 +9,8 @@ description = "12-DoF THUBO PPO task for MJLab and MuJoCo"
 requires-python = ">=3.10"
 dependencies = ["mujoco>=3.1", "mjlab>=1.4"]
 
+[project.optional-dependencies]
+hzw = ["mjlab>=1.6.1", "numba>=0.60"]
+
 [tool.setuptools.packages.find]
 include = ["dme_thubo*", "src*"]
