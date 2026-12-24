@@ -127,7 +127,7 @@ register_mjlab_task(
 # THUBO-Rough-Velocity registration disabled: the current rough-terrain setup
 # is unsatisfactory (peak obstacles of 0.30 m against a blind policy, plus
 # absolute-world-height reward/termination terms that misbehave on elevated
-# ground). See AAAMigration/rough_terrain_disabled.md before re-enabling.
+# ground).
 # register_mjlab_task(
 #     task_id=THUBO_ROUGH_VELOCITY,
 #     env_cfg=thubo_velocity_env_cfg(terrain="rough"),
