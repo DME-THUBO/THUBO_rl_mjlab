@@ -5,7 +5,16 @@ import math
 import numpy as np
 from numba import njit
 
-from .parameters import CORRECTION, high, low, q0
+from .parameters import (
+    CORRECTION,
+    VELOCITY_PERIOD,
+    VELOCITY_RANGE,
+    VELOCITY_ROOT_RANGE,
+    VELOCITY_SWING_RATIO,
+    high,
+    low,
+    q0,
+)
 from .parameters import PERIOD_COEFFICIENTS as p
 
 tick = 2 * np.pi / 4096
@@ -49,12 +58,16 @@ def filtercmd(goal, prev, L, H):
     cc = np.empty(12)
     for j in range(12):
         x = min(H[j], max(L[j], round(goal[j])))
-        cc[j] = (
-            prev[j]
-            if abs(x - prev[j]) <= 2
-            else min(prev[j] + 12, max(prev[j] - 12, x))
-        )
+        # Feetech STS configures speed and acceleration separately from the
+        # absolute position target; see the upstream sources in gait_audit.md.
+        cc[j] = prev[j] if abs(x - prev[j]) <= 2 else x
     return cc
+
+
+@njit(cache=True)
+def position_targets(target, prev):
+    first = filtercmd((prev + target) * 0.5, prev, low, high)
+    return first, filtercmd(target, first, low, high)
 
 
 @njit(cache=True)
@@ -124,8 +137,7 @@ def command(q, v, t, prev, filt, residual, memory, state, load, feedback, tuning
             raw[k + 4] += ramp * (s * cs * tuning[16] + s * sn * tuning[17])
             raw[k + 3] += ramp * (max(0.0, s * sn) * tuning[18] + s * cs * tuning[19])
         target = (q0[7:] + raw) / tick
-        first = filtercmd((prev[i] + target) * 0.5, prev[i], low, high)
-        last = filtercmd(target, first, low, high)
+        first, last = position_targets(target, prev[i])
         result[i, 0] = first * tick
         result[i, 1] = last * tick
         prev[i] = last
@@ -154,3 +166,106 @@ class Driver:
             feedback,
             self.tuning,
         )
+
+
+@njit(cache=True)
+def velocity_root_height(speed):
+    lo_speed, hi_speed = VELOCITY_RANGE
+    lo_height, hi_height = VELOCITY_ROOT_RANGE
+    fraction = min(1.0, max(0.0, (speed - lo_speed) / (hi_speed - lo_speed)))
+    return lo_height + fraction * (hi_height - lo_height)
+
+
+@njit(cache=True)
+def gait_reference(speed, phase, geometry):
+    """I35 two-link inverse kinematics with horizontal soles and lateral sway."""
+    a, b, roll_z, fixed_drop, sole_z, sole_half = geometry
+    h = velocity_root_height(speed)
+    angle = 2 * math.pi * phase
+    lateral = -0.03 * math.sin(angle) / (1 + h * (2 * math.pi / VELOCITY_PERIOD)**2 / 9.81)
+    h -= 0.004 * math.cos(2 * angle)
+    reference = np.zeros(12)
+    for leg in range(2):
+        i = leg * 6
+        foot_phase = (phase + 0.5 * leg) % 1.0
+        stance_phase = (foot_phase - VELOCITY_SWING_RATIO) % 1.0
+        stance_ratio = 1.0 - VELOCITY_SWING_RATIO
+        u = max(0.0, (stance_phase - stance_ratio) / VELOCITY_SWING_RATIO)
+        # A quintic step holds the stance foot fixed and stops at touchdown.
+        advance = u**3 * (10 - 15 * u + 6 * u**2)
+        dx = speed * VELOCITY_PERIOD * (0.5 * stance_ratio - stance_phase + advance)
+        lift = 0.006 * math.sin(math.pi * u)**2
+        down = h + roll_z + sole_z - sole_half - lift
+        roll = math.atan2(-lateral, down)
+        dz = math.hypot(lateral, down) - fixed_drop
+        cosine = (dx**2 + dz**2 - a*a - b*b) / (2 * a * b)
+        knee = math.acos(min(1.0, max(-1.0, cosine)))
+        hip = math.atan2(-dx, dz) - math.atan2(b * math.sin(knee), a + b * math.cos(knee))
+        reference[i + 1] = roll
+        reference[i + 2] = hip
+        reference[i + 3] = knee
+        reference[i + 4] = -hip - knee
+        reference[i + 5] = -roll
+    return reference
+
+
+@njit(cache=True)
+def velocity_command(q, v, steps, actions, speeds, geometry, prev, state, memory, feedback=True):
+    targets = np.empty((len(steps), 2, 12))
+    for i in range(len(steps)):
+        if steps[i] == 0:
+            prev[i] = NOMINAL
+            state[i] = 0.0
+            memory[i] = 0.0
+        speed = speeds[i]
+        moving = speed >= VELOCITY_RANGE[0] - 1e-6
+        # Keep both the posture and the policy's authority smooth at command changes.
+        blend = min(1.0, state[i, 0] + 0.025) if moving else max(0.0, state[i, 0] - 0.025)
+        state[i, 0] = blend
+        if moving:
+            if state[i, 1] == 0.0:
+                state[i, 1] = speed
+            state[i, 1] += 0.12 * (speed - state[i, 1])
+        gait_phase = (steps[i] * 0.02 / VELOCITY_PERIOD) % 1.0
+        reference = gait_reference(state[i, 1], gait_phase, geometry)
+        target = q0[7:] + blend * (reference - q0[7:])
+        memory[i] = 0.6 * memory[i] + 0.4 * np.tanh(actions[i])
+        target += (0.06 + 0.19 * blend) * memory[i]
+
+        if feedback:
+            w, x, y, z = q[i, 3:7]
+            roll = math.atan2(2 * (w*x + y*z), 1 - 2 * (x*x + y*y))
+            pitch = math.asin(min(1.0, max(-1.0, 2 * (w*y - z*x))))
+            for leg in range(2):
+                j = leg * 6
+                foot_phase = (gait_phase + 0.5 * leg) % 1.0
+                support = 1.0 if foot_phase >= VELOCITY_SWING_RATIO else 1.0 - blend
+                target[j + 1] += min(0.08, max(-0.08, 0.25 * roll))
+                target[j + 4] += support * min(0.10, max(-0.10, 0.25 * pitch + 0.05 * v[i, 4]))
+                target[j + 5] += support * min(0.10, max(-0.10, 0.05 * v[i, 3]))
+        first, last = position_targets(target / tick, prev[i])
+        targets[i, 0] = first * tick
+        targets[i, 1] = last * tick
+        prev[i] = last
+    return targets
+
+
+class VelocityDriver:
+    def __init__(self, n, model):
+        def height(name):
+            return model.body(f"robot/left_{name}").pos[2]
+
+        sole = model.geom("robot/left_sole_collision")
+        self.geometry = np.array([
+            -height("knee_pitch"), -height("ankle_pitch"),
+            height("hip_yaw") + height("hip_roll"),
+            -height("hip_pitch") - height("ankle_roll"),
+            sole.pos[2], sole.size[2],
+        ])
+        self.previous = np.tile(NOMINAL, (n, 1))
+        self.state = np.zeros((n, 2))
+        self.memory = np.zeros((n, 12))
+
+    def step(self, q, v, t, u, speed, feedback=True):
+        return velocity_command(q, v, t, u, speed, self.geometry,
+                                self.previous, self.state, self.memory, feedback)

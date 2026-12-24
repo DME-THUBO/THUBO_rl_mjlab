@@ -11,13 +11,78 @@ from mjlab.tasks.registry import load_env_cfg, load_rl_cfg, load_runner_cls
 
 from src.tasks.velocity import THUBO_FLAT_VELOCITY as BASE
 from src.tasks.velocity import THUBO_HZW_VELOCITY as HZW
-from src.tasks.velocity.hzw import terms
+from src.tasks.velocity.hzw import THUBO_HZW_VX_0P3, THUBO_HZW_VX_0P3_WOIMU, terms
 from src.tasks.velocity.hzw.controller import Driver, filtercmd, tick
 from src.tasks.velocity.hzw.guard import check_geom
 from src.tasks.velocity.hzw.parameters import hi, high, lo, low, q0
 
 
 class TestHzw(unittest.TestCase):
+    def test_woimu_task_registration_and_schema(self):
+        cfg = load_env_cfg(THUBO_HZW_VX_0P3_WOIMU)
+        self.assertEqual(THUBO_HZW_VX_0P3_WOIMU, THUBO_HZW_VX_0P3 + "-woIMU")
+        self.assertNotEqual(
+            load_rl_cfg(THUBO_HZW_VX_0P3_WOIMU).experiment_name,
+            load_rl_cfg(THUBO_HZW_VX_0P3).experiment_name,
+        )
+        baseline = load_env_cfg(THUBO_HZW_VX_0P3)
+        actor = cfg.observations["actor"].terms
+        self.assertEqual(list(actor), list(baseline.observations["actor"].terms))
+        for name in ("base_ang_vel", "projected_gravity", "line"):
+            self.assertIs(actor[name].func, terms.no_imu_placeholder)
+            self.assertIs(cfg.observations["critic"].terms[name].func,
+                          baseline.observations["critic"].terms[name].func)
+        self.assertFalse(cfg.actions["joint_pos"].base_feedback)
+        self.assertTrue(baseline.actions["joint_pos"].base_feedback)
+
+    def test_forward_experiment_command_and_rewards(self):
+        cfg = load_env_cfg(THUBO_HZW_VX_0P3)
+        twist = cfg.commands["twist"]
+        self.assertEqual(twist.ranges.lin_vel_x, (0.10, 0.30))
+        self.assertEqual(twist.rel_standing_envs, 0.15)
+        self.assertEqual(load_env_cfg(HZW).commands["twist"].ranges.lin_vel_x, (0.14, 0.14))
+        self.assertEqual(
+            cfg.rewards["feet_clearance_swing"].params["period"],
+            cfg.rewards["swing_mirror"].params["period"],
+        )
+        commands = torch.tensor([[0.0, 0.0, 0.0], [0.1, 0.0, 0.0], [0.3, 0.0, 0.0]])
+        root = torch.tensor([[0.0, 0.0, 0.392], [0.0, 0.0, 0.398], [0.0, 0.0, 0.402]])
+        env = SimpleNamespace(
+            num_envs=3, step_dt=0.02, episode_length_buf=torch.ones(3),
+            scene={"robot": SimpleNamespace(data=SimpleNamespace(root_link_pos_w=root))},
+            command_manager=SimpleNamespace(get_command=lambda _: commands),
+        )
+        torch.testing.assert_close(terms.commanded_root_height(env, 0.018), torch.ones(3))
+        phase = terms.commanded_phase(env, 0.60)
+        torch.testing.assert_close(phase[0], torch.zeros(2))
+        torch.testing.assert_close(phase[1:].norm(dim=1), torch.ones(2))
+
+    def test_forward_drift_recovers_gradient_after_old_cap(self):
+        distances = torch.tensor([0.0, 0.5, 1.0, 4.0, 5.0]) * 0.065
+        lateral_velocity = torch.tensor([[0.0, -0.12, 0.0], [0.0, 0.24, 0.0]])
+        angular_velocity = torch.tensor([[0.0, 0.0, 0.5], [0.0, 0.0, -1.0]])
+        env = SimpleNamespace(scene={"robot": SimpleNamespace(data=SimpleNamespace(
+            root_link_lin_vel_b=lateral_velocity, root_link_ang_vel_b=angular_velocity,
+        ))})
+        with patch.object(terms, "line_errors", return_value=(distances, torch.zeros_like(distances))):
+            torch.testing.assert_close(terms.line_drift_huber(env), torch.tensor([0., 0.25, 1., 7., 9.]))
+            torch.testing.assert_close(terms.drift(env), torch.tensor([0., 0.25, 1., 10., 10.]))
+        torch.testing.assert_close(terms.lateral_velocity_l2(env, 0.12), torch.tensor([1., 4.]))
+        torch.testing.assert_close(terms.yaw_velocity_l2(env, 0.50), torch.tensor([1., 4.]))
+
+    def test_forward_tracking_separates_walking_and_standing(self):
+        command = torch.tensor([[0.0, 0.0, 0.0], [0.1, 0.0, 0.0], [0.2, 0.0, 0.0]])
+        velocity = torch.tensor([[0.0, 0.0, 0.0], [0.0, 0.0, 0.0], [0.2, 0.12, 0.04]])
+        env = SimpleNamespace(
+            scene={"robot": SimpleNamespace(data=SimpleNamespace(root_link_lin_vel_b=velocity))},
+            command_manager=SimpleNamespace(get_command=lambda _: command),
+        )
+        torch.testing.assert_close(
+            terms.track_forward_velocity(env, 0.05), torch.tensor([0.0, np.exp(-4), 1.0]).float()
+        )
+        torch.testing.assert_close(terms.forward_velocity_huber(env, 0.05), torch.tensor([0., 3., 0.]))
+        torch.testing.assert_close(terms.standing_velocity_reward(env, 0.04), torch.tensor([1., 0., 0.]))
+
     def test_reference_starts_at_rest(self):
         cls = load_runner_cls(HZW)
         self.assertIsNot(cls, load_runner_cls(BASE))
@@ -83,11 +148,12 @@ class TestHzw(unittest.TestCase):
         torch.testing.assert_close(terms.shake_cost(env), torch.tensor([0.0, 1.03]))
 
     def test_limit_and_deadband(self):
-        prev = np.rint(q0[7:] / tick)
-        for jump, expected in [(-2, 0), (2, 0), (3, 3), (-40, -12), (40, 12)]:
+        prev = np.rint((low + high) / 2)
+        for jump, expected in [(-2, 0), (2, 0), (3, 3), (-40, -40), (40, 40)]:
             result = filtercmd(prev + jump, prev, low, high)
             np.testing.assert_array_equal(result, prev + expected)
         np.testing.assert_array_equal(filtercmd(high + 50, high, low, high), high)
+        np.testing.assert_array_equal(filtercmd(low - 50, low, low, high), low)
 
     def test_reset_history(self):
         d = Driver(2)

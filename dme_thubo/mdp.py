@@ -106,6 +106,7 @@ def feet_clearance_swing_reward(
     min_swing_height: float = 0.04,
     contact_penalty: float = 1.0,
     stagger: bool = True,
+    linear_reward_fraction: float = 0.0,
 ):
     """Track a sinusoidal sole-clearance target during each foot's swing phase.
 
@@ -136,8 +137,12 @@ def feet_clearance_swing_reward(
     command = env.command_manager.get_command(command_name)
     moving = torch.linalg.vector_norm(command[:, :3], dim=1) > command_threshold
     active_swing = in_swing & ~in_contact & moving[:, None]
-    error = torch.square((foot_clearance - target_clearance) / clearance_tolerance)
-    per_foot_reward = torch.exp(-error) * active_swing.to(foot_clearance.dtype)
+    deviation = (foot_clearance - target_clearance).abs()
+    reward = torch.exp(-torch.square(deviation / clearance_tolerance))
+    if linear_reward_fraction:
+        linear_reward = (1.0 - deviation / target_height).clamp(min=0.0)
+        reward = torch.lerp(reward, linear_reward, linear_reward_fraction)
+    per_foot_reward = reward * active_swing.to(foot_clearance.dtype)
     shuffling = in_swing & in_contact & moving[:, None]
     per_foot_penalty = shuffling.to(foot_clearance.dtype) * contact_penalty
     return per_foot_reward.sum(dim=1) - per_foot_penalty.sum(dim=1)

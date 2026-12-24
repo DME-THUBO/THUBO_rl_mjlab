@@ -59,8 +59,9 @@ pose. Lateral, heading and filtered hip load feedback modify the reference.
 
 - The 50 Hz actor supplies 12 bounded residuals (up to 0.022 rad each).
   The controller generates two 10 ms targets per step. It rounds to 4096
-  counts per turn, applies joint limits, holds changes of at most two
-  counts and caps each increment at 12 counts. Counts are model-relative.
+  counts per turn, applies joint limits and holds changes of at most two
+  counts. Counts are model-relative. See [the gait audit](gait_audit.md)
+  for the source of the servo constraints and the trajectory validation tool.
 - The termination check samples the two requested motions and the ten
   simulated 2 ms substeps at angular intervals up to 0.25°. It checks
   joint limits and conservative part boxes with a 2 mm inter-leg margin.
@@ -75,3 +76,43 @@ pose. Lateral, heading and filtered hip load feedback modify the reference.
   Voltage is diagnostic only and has no effect on physics.
 - No hardware interface is used. The limits and electrical estimates have
   not been validated on a physical robot.
+
+## Forward velocity experiment
+
+`logikTHubo-Flat-Velocity-hzw-vx_0p3` draws a standing command on 15% of
+command resamples and otherwise draws forward speed uniformly from 0.10 to
+0.30 m/s. Commands last 3–8 s and lateral and yaw commands are zero.
+Viser exposes a manual forward speed slider and a Stand checkbox.
+
+| Term | Configuration |
+| --- | --- |
+| Root height | Weight 2, target 0.392 m standing and 0.398–0.402 m while walking, interpolated by command, with Gaussian std 0.018 m |
+| Low root | Terminate below 0.30 m |
+| Forward tracking | Walking only. Gaussian weight 4 and std 0.05 m/s, plus a separate Huber cost with weight −0.20 and scale 0.05 m/s. |
+| Standing velocity | Standing only. Weight 1 and std 0.04 m/s for the base linear speed. |
+| Swing clearance | Weight 3, 0.10 m sinusoidal peak, 0.02 m tolerance, 75% linear and 25% Gaussian shaping, effective contact cost −1 per swinging foot |
+| Swing symmetry | Weight −0.25, with half-period comparison gated on matched speed commands |
+| Standing | Weight 0.8 for both soles in contact on a standing command |
+| Contact slip | Weight −1 for squared planar velocity of contacting feet while walking |
+| Drift | Weight −0.35 on separate Huber costs for lateral offset / 0.065 m and yaw / 0.105 rad. Each is quadratic up to magnitude 1 and then grows linearly. |
+| Lateral velocity and yaw rate | Each has weight −0.25 on a squared zero-command error, normalized by 0.12 m/s and 0.50 rad/s, respectively. |
+
+The 0.60 s inverse-kinematics reference scales stride length with commanded
+speed and uses 44% swing per foot. It starts from the nominal standing pose,
+blends gait amplitude over 0.8 s and sends two quantized targets per policy
+step. The policy residual and posture feedback correct the reference.
+An internal goal ramp approximates the deployment servo setting of 1200
+counts/s. Joint limits, collision checks and the trunk angular-speed guard
+remain active. The calculation in [the gait audit](gait_audit.md) supplies
+geometric reference values. Speed and stability require policy evaluation.
+
+```bash
+python scripts/train_with_viser.py logikTHubo-Flat-Velocity-hzw-vx_0p3 \
+  --num-envs 4096 --iterations 4000 --save-interval 100
+```
+
+## IMU-free migration
+
+| Task ID | Purpose |
+| --- | --- |
+| `logikTHubo-Flat-Velocity-hzw-vx_0p3-woIMU` | One-stage PPO with encoder observations, nominal values in the privileged actor slots, and base feedback disabled. |

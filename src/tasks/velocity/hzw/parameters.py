@@ -124,3 +124,9 @@ hi = np.array(
 # Signed command bounds (low/high) are encoder ticks relative to model zero.
 # lo/hi in radians are independent physical joint limits checked on every substep.
 PERIOD = float(PERIOD_COEFFICIENTS[0])
+
+VELOCITY_PERIOD = 0.60
+VELOCITY_SWING_RATIO = 0.44
+VELOCITY_RANGE = (0.10, 0.30)
+VELOCITY_ROOT_RANGE = (0.398, 0.402)
+VELOCITY_STAND_HEIGHT = float(q0[2])
